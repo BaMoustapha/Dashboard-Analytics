@@ -1,7 +1,3 @@
-"""
-Point d'entrée principal. Initialise la base de données.
-Ensuite, lancez l'interface avec : streamlit run ui/app.py
-"""
 
 from database import init_db
 

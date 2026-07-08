@@ -1,10 +1,4 @@
-"""
-Couche base de données : définit le schéma (SQLAlchemy) et gère la connexion.
 
-Fusionné en un seul fichier (au lieu de database/models.py + database/db_manager.py)
-car pour la taille de ce projet, séparer schéma et connexion en deux fichiers
-n'apportait pas de bénéfice réel — juste plus de fichiers à ouvrir.
-"""
 
 import os
 from datetime import datetime

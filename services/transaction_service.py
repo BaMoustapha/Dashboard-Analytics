@@ -1,13 +1,4 @@
-"""
-Service Transaction : regroupe tout ce qui concerne les transactions —
-CRUD (créer/lire/modifier/supprimer), import de fichiers, et statistiques.
 
-Ces trois responsabilités étaient avant réparties dans 3 fichiers séparés
-(repository + import_service + analytics_service). Elles sont fusionnées ici
-car, à l'échelle de ce projet, la séparation ajoutait des allers-retours
-entre fichiers sans bénéfice réel — tout ce qui touche "transaction" est
-maintenant au même endroit.
-"""
 
 from typing import List, Tuple
 import pandas as pd
@@ -37,11 +28,25 @@ class TransactionService:
         finally:
             session.close()
 
-    def get_all(self) -> List[Transaction]:
+    def get_all(self, utilisateur_id: int | None = None) -> List[Transaction]:
         session = get_session()
         try:
-            rows = session.query(TransactionDB).order_by(TransactionDB.date.desc()).all()
+            query = session.query(TransactionDB)
+            if utilisateur_id is not None:
+                query = query.filter(TransactionDB.utilisateur_id == utilisateur_id)
+            rows = query.order_by(TransactionDB.date.desc()).all()
             return [Transaction.from_db(r) for r in rows]
+        finally:
+            session.close()
+
+    def rattacher_transactions_orphelines(self, utilisateur_id: int) -> int:
+        session = get_session()
+        try:
+            rows = session.query(TransactionDB).filter(TransactionDB.utilisateur_id.is_(None)).all()
+            for row in rows:
+                row.utilisateur_id = utilisateur_id
+            session.commit()
+            return len(rows)
         finally:
             session.close()
 
@@ -75,7 +80,7 @@ class TransactionService:
 
     # ---------- Import de fichiers (CSV/Excel) ----------
 
-    def importer_fichier(self, filepath_or_buffer) -> Tuple[int, List[str]]:
+    def importer_fichier(self, filepath_or_buffer, utilisateur_id: int | None = None) -> Tuple[int, List[str]]:
         """Pipeline complet : lecture -> nettoyage -> insertion en base."""
         nom = getattr(filepath_or_buffer, "name", str(filepath_or_buffer))
         df = pd.read_excel(filepath_or_buffer) if nom.endswith((".xlsx", ".xls")) else pd.read_csv(filepath_or_buffer)
@@ -88,6 +93,7 @@ class TransactionService:
                 TransactionDB(
                     date=row["date"].to_pydatetime(), montant=float(row["montant"]),
                     type=row["type"], categorie=row["categorie"], description=row["description"],
+                    utilisateur_id=utilisateur_id,
                 )
                 for _, row in df_propre.iterrows()
             ]
@@ -132,10 +138,10 @@ class TransactionService:
 
     # ---------- Statistiques (Pandas) ----------
 
-    def get_dataframe(self) -> pd.DataFrame:
-        transactions = self.get_all()
+    def get_dataframe(self, utilisateur_id: int | None = None) -> pd.DataFrame:
+        transactions = self.get_all(utilisateur_id=utilisateur_id)
         if not transactions:
-            return pd.DataFrame(columns=["id", "date", "montant", "type", "categorie", "description"])
+            return pd.DataFrame(columns=["id", "date", "montant", "type", "categorie", "description", "utilisateur_id"])
         return pd.DataFrame([t.to_dict() for t in transactions])
 
     def resume_global(self, df: pd.DataFrame) -> dict:
@@ -172,3 +178,10 @@ class TransactionService:
         df["montant_signe"] = df.apply(lambda r: r["montant"] if r["type"] == "revenu" else -r["montant"], axis=1)
         df["solde_cumule"] = df["montant_signe"].cumsum()
         return df[["date", "solde_cumule"]]
+
+    def top_depenses(self, df: pd.DataFrame, n: int = 5) -> pd.DataFrame:
+        """Les n plus grosses dépenses individuelles, toutes catégories confondues."""
+        if df.empty:
+            return pd.DataFrame(columns=["date", "categorie", "montant", "description"])
+        depenses = df[df["type"] == "depense"]
+        return depenses.nlargest(n, "montant")[["date", "categorie", "montant", "description"]]

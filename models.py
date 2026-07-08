@@ -1,10 +1,4 @@
-"""
-Classes métier (POO) : Transaction et Utilisateur.
 
-Ces classes sont volontairement séparées des classes SQLAlchemy (TransactionDB,
-UtilisateurDB dans database.py) : elles contiennent les règles business
-(ex : un montant doit être positif) indépendamment de la façon dont c'est stocké.
-"""
 
 from dataclasses import dataclass
 from datetime import datetime
@@ -36,7 +30,7 @@ class Transaction:
         return {
             "id": self.id, "date": self.date, "montant": self.montant,
             "type": self.type, "categorie": self.categorie,
-            "description": self.description,
+            "description": self.description, "utilisateur_id": self.utilisateur_id,
         }
 
     @staticmethod

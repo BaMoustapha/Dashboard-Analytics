@@ -1,5 +1,4 @@
 
-
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import IsolationForest
@@ -30,13 +29,7 @@ class MLService:
         return features
 
     def detecter_anomalies(self, df: pd.DataFrame) -> pd.DataFrame:
-        """
-        Retourne le DataFrame complet (toutes transactions, revenus compris)
-        enrichi avec 'est_anomalie' (bool) et 'score_anomalie' (float, plus
-        négatif = plus suspect). Seules les dépenses hors ML_CATEGORIE_EXCLUE
-        sont réellement passées au modèle ; les autres lignes (revenus,
-        Salaires) reçoivent est_anomalie=False, score_anomalie=NaN.
-        """
+
         df = df.copy()
         df["est_anomalie"] = False
         df["score_anomalie"] = np.nan
@@ -63,26 +56,14 @@ class MLService:
         return df[df["est_anomalie"]].sort_values("score_anomalie")
 
     def previsions_ventes(self, df: pd.DataFrame, horizon: int = 3, nb_mois_fiables: int = 2):
-        """
-        Prévoit les ventes mensuelles à venir via Holt-Winters (lissage exponentiel).
-
-        Fiabilité validée empiriquement par backtest dans le notebook de préparation
-        des données (pas une hypothèse) : sur ce dataset, les 2 premiers mois de
-        prévision sont fiables (erreurs de backtest < 5%), au-delà l'erreur se
-        dégrade nettement (~10% à 3 mois, ~42% à 6 mois) — donc seuls les
-        `nb_mois_fiables` premiers mois du résultat doivent être présentés comme
-        fiables, le reste comme tendance indicative seulement.
-
-        Retourne None si l'historique est trop court pour une prévision minimale
-        (moins de 4 mois de ventes).
-        """
+        
         serie = df[df["type"] == "revenu"].set_index("date")["montant"].resample("MS").sum()
         nb_mois = len(serie)
 
         if nb_mois < 4:
             return None
 
-        utiliser_saisonnalite = nb_mois >= 24  
+        utiliser_saisonnalite = nb_mois >= 24  # il faut >24 mois pour 2 cycles annuels complets
         modele = ExponentialSmoothing(
             serie, trend="add",
             seasonal="add" if utiliser_saisonnalite else None,
